@@ -7,6 +7,8 @@
 #include <ATen/MemoryOverlap.h>
 #include <ATen/cuda/CUDAContext.h>
 #include <c10/cuda/CUDAGuard.h>
+#include <cstdlib>
+#include <cstring>
 #include <map>
 #include <optional>
 #include <string>
@@ -37,8 +39,18 @@ void check_device(const Tensor &t, const at::Device &dev, const char *what) {
 void check_gpu(const at::Device &dev) {
   const cudaDeviceProp *p = at::cuda::getDeviceProperties(dev.index());
   const int cc = p->major * 10 + p->minor;
-  TORCH_CHECK_NOT_IMPLEMENTED(cc < 100, "NVFP4EffMA targets GPUs without native FP4 (sm_50..sm_90); ", p->name,
-                              " is sm_", cc, " and has native FP4: use cuBLASLt / Transformer Engine");
+  const char *experimental = std::getenv("EXPERIMENTAL_SM120_PTX");
+  const bool allow_ptx = experimental && std::strcmp(experimental, "1") == 0;
+#ifdef NVFP4EFFMA_NATIVE_SM120
+  // built with EXPERIMENTAL_NATIVE_SM120=1: the library carries native SASS for the requested sm_100+ GPUs;
+  // a GPU it has no code for is still refused by the library (nvfp4a_last_error: rebuild with ARCHS including it)
+  const bool allow_native = true;
+#else
+  const bool allow_native = false;
+#endif
+  TORCH_CHECK_NOT_IMPLEMENTED(cc < 100 || allow_ptx || allow_native, "NVFP4EffMA targets GPUs without native FP4 (sm_50..sm_90); ", p->name,
+                              " is sm_", cc, " and has native FP4: use cuBLASLt / Transformer Engine, or explicitly rebuild and run "
+                              "with EXPERIMENTAL_SM120_PTX=1 for experimental compute_89 PTX fallback, or with EXPERIMENTAL_NATIVE_SM120=1 for native SASS");
   TORCH_CHECK_NOT_IMPLEMENTED(cc >= 50, p->name, " is sm_", cc, "; NVFP4EffMA needs sm_50 or newer");
 }
 
