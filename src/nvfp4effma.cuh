@@ -455,9 +455,10 @@ constexpr bool gemv_selected(int cc, int id, int xt, int nb) {
 #define NVFP4A_ARCH_CC 0
 #endif
 
-// Host: the current device's SM count and table (src/nvfp4effma.cu).  sass = the SASS version the device runs (DP4A from 61);
-// ptx = the PTX version its code was built from, which decides the tensor-core paths (tc: 75 to 89 and 100+, W4A16 from 80;
-// NVFP4A_DP4A=1 turns them off), equal to sass for SASS builds.  supported = false for < sm_50 or no runnable SASS.
+// Host: the current device's SM count and table (src/nvfp4effma.cu). sass = the loaded binary version;
+// ptx = the source compute target (also decides DP4A from 61), which decides the tensor-core paths (tc: 75 to 89 and 100+, W4A16 from 80;
+// NVFP4A_DP4A=1 turns them off), equal to sass for SASS builds. supported = false for < sm_50 or no runnable code.
+// JIT may report sass == cc while ptx != cc: only an exact source-target match may use a tuned table.
 struct DeviceInfo { int cc, sass, ptx, sms; bool supported, tc; const ArchTable *table; };
 const DeviceInfo &device_info();
 

@@ -21,7 +21,31 @@ NVFP4EFFMA_ARCHS="50 52 53 60 61 62 70 72 75 80 86 87 89 90" pip wheel ./binds/p
 ```
 
 Other build variables: `CUDA_HOME`, `NVFP4EFFMA_CCBIN` (host compiler for nvcc, e.g. `g++-12` with
-CUDA 12.0–12.3), `MAX_JOBS`.
+CUDA 12.0–12.3), `MAX_JOBS`, `NVFP4EFFMA_FLAGS` (override the static library compiler flags; see the
+low-memory fast-compile recipe in [building.md](../../docs/building.md)).
+
+## Experimental sm_120 / RTX 5090
+
+Default wheels reject native-FP4 GPUs. To explicitly try the Ada PTX fallback:
+
+```sh
+export EXPERIMENTAL_SM120_PTX=1
+MAX_JOBS=1 python -m pip install ./binds/python --no-build-isolation --no-cache-dir
+CUDA_FORCE_PTX_JIT=1 python tests/sm120_smoke.py  # from the repository root
+```
+
+Keep the switch exported at run time. It pins **sm_89 SASS + compute_89 PTX in the static library**,
+overriding architecture lists and detected GPUs; it does not build native sm_120 kernels.
+`TORCH_CUDA_ARCH_LIST=8.9+PTX` alone still builds SASS only (with a warning).
+An already-built SASS-only wheel must be rebuilt. This is experimental, not a correctness or speed
+guarantee; use a driver and CUDA-enabled PyTorch supporting your GPU. See
+[build details and forced-JIT checks](../../docs/building.md#experimental-rtx-5090--sm_120-ptx-fallback).
+
+## Native sm_120
+
+`EXPERIMENTAL_NATIVE_SM120=1` at build time adds the sm_100+ targets this nvcc can generate to the architectures
+(native SASS, the same kernels as the C API's sm_100+ build); no run-time switch.
+[Details](../../docs/building.md#native-sm100--sm120-build).
 
 ## Use
 
@@ -79,7 +103,8 @@ and accumulated in FP32 — [docs/numerics.md](../../docs/numerics.md) has the e
 
 Wrong dtypes, devices, shapes or an output that overlaps an input raise `TypeError` / `ValueError` before
 anything runs; operands in a layout the kernels cannot read directly (strided views, unaligned slices) are
-copied once; GPUs with native FP4 (sm_100+) raise `NotImplementedError`; library or CUDA failures raise
+copied once; GPUs with native FP4 (sm_100+) raise `NotImplementedError` unless the experimental opt-in above
+is enabled; library or CUDA failures raise
 `RuntimeError` with the library's description. Inference only: there is no autograd support.
 
 ## `torch.ops`, `torch.compile` and CUDA graphs

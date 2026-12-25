@@ -4,6 +4,7 @@
 // the choice of the kernel table for the current device.
 #include <stdarg.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <type_traits>
 #include "quant_nvfp4effma.cuh"
 
@@ -42,6 +43,8 @@ const DeviceInfo &device_info() {
     d.cc = ma * 10 + mi;
     // A tuned table only applies when the device runs SASS built for exactly its compute capability:
     // other architectures carry kernel bodies for their own table and the defaults only.
+    // JIT binaryVersion can equal the physical GPU (e.g. 120) even though the
+    // bodies were selected by __CUDA_ARCH__ == 890. Require the source target too.
     cudaFuncAttributes fa;
     const bool loads = cudaFuncGetAttributes(&fa, probe_kernel) == cudaSuccess;
     if (!loads) cudaGetLastError();  // "no kernel image" is reported by check_device, not left sticky
@@ -50,7 +53,7 @@ const DeviceInfo &device_info() {
     d.supported = loads && d.cc >= 50;
     const char *dp4a = getenv("NVFP4A_DP4A");
     d.tc = loads && d.ptx >= 75 && (d.ptx <= 89 || d.ptx >= 100) && !(dp4a && dp4a[0] == '1');
-    d.table = &kTables[loads && d.sass == d.cc ? table_index(d.cc) : 0];
+    d.table = &kTables[loads && d.sass == d.cc && d.ptx == d.cc ? table_index(d.cc) : 0];
   }
   return d;
 }
@@ -136,10 +139,19 @@ nvfp4a_status check_device() {
   const cudaError_t e = cudaGetDevice(&dev);
   if (e != cudaSuccess) return cuda_status(e, "cudaGetDevice");
   const kern::DeviceInfo &d = kern::device_info();
+#ifdef NVFP4EFFMA_EXPERIMENTAL_SM120_PTX
+  // Do not cache the environment decision in DeviceInfo: a process may unset
+  // the opt-in after the device was first probed. Native C-API builds are unchanged.
+  const char *experimental = getenv("EXPERIMENTAL_SM120_PTX");
+  if (d.cc >= 100 && !(experimental && strcmp(experimental, "1") == 0))
+    return fail(NVFP4A_NOT_SUPPORTED, "device %d is sm_%d; this experimental PTX build requires "
+                "EXPERIMENTAL_SM120_PTX=1 at run time", dev, d.cc);
+#endif
   if (d.supported) return NVFP4A_OK;
   if (d.cc < 50) return fail(NVFP4A_NOT_SUPPORTED, "device %d is sm_%d; NVFP4EffMA needs sm_50 or newer", dev, d.cc);
   return fail(NVFP4A_NOT_SUPPORTED, "device %d is sm_%d, but this build of the library has no code for it: "
-              "rebuild with ARCHS including %d", dev, d.cc, d.cc);
+              "rebuild with ARCHS including %d (sm_100+: with EXPERIMENTAL_NATIVE_SM120=1), or build and run with "
+              "EXPERIMENTAL_SM120_PTX=1 for experimental compute_89 PTX fallback", dev, d.cc, d.cc);
 }
 
 // Checks shared by nvfp4a_quantize / nvfp4a_dequantize: q is the NVFP4 side, x the dense one.

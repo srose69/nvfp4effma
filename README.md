@@ -39,6 +39,10 @@ and [E5M2EffMA](https://github.com/srose69/e5m2effma); they can be used together
 > PTX. Other GPUs are up to the community. Contributions are very welcome — and so is hardware :)  See
 > [Contributing](#contributing).
 
+For an **experimental RTX 5090 / sm_120 compute_89 PTX fallback**, see
+[the explicit build-and-runtime opt-in](docs/building.md#experimental-rtx-5090--sm_120-ptx-fallback).
+Defaults are unchanged; this is not native Blackwell FP4 support or a GPU-test claim.
+
 ## Performance at a glance
 
 Median times; the baseline is cuBLAS on **FP32 data** of the same shape (SGEMM, and SGEMM n=8 for the

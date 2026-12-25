@@ -98,7 +98,7 @@ static cudaError_t launch_gemm(int tb, int f, const uint8_t *A, int lda, const u
   const DeviceInfo &d = device_info();
   if (EX) return launch_gemm_ex(tb, A, lda, SA, ldsa, B, ldb, SB, ldsb, m, n, k, e, x, EX, s);
   if (tb == NVFP4A_NVFP4 || tb == NVFP4A_INT8) {
-    if (d.sass >= 61) {
+    if (d.ptx >= 61) {
       const Dp4aFn fn = tb == NVFP4A_NVFP4 ? dp4a_table<NVFP4A_NVFP4>(std::make_index_sequence<kFormats>())[f]
                                            : dp4a_table<NVFP4A_INT8>(std::make_index_sequence<kFormatsA>())[(f & 3)];
       return fn(dp4a_narrow(n), A, lda, SA, ldsa, B, ldb, SB, ldsb, m, n, k, e, s);
@@ -137,7 +137,7 @@ static const GroupedFn *grouped_table(std::index_sequence<I...>) {
 static cudaError_t launch_grouped(int tb, int f, const GroupedArgs &a, int rows, cudaStream_t s) {
   const DeviceInfo &d = device_info();
   if (tb == NVFP4A_NVFP4 || tb == NVFP4A_INT8) {
-    if (d.sass >= 61) {
+    if (d.ptx >= 61) {
       const GroupedDp4aFn fn = tb == NVFP4A_NVFP4 ? grouped_dp4a_table<NVFP4A_NVFP4>(std::make_index_sequence<kFormats>())[f]
                                                   : grouped_dp4a_table<NVFP4A_INT8>(std::make_index_sequence<kFormatsA>())[f & 3];
       return fn(rows <= 64 * a.groups, a, rows, s);
@@ -164,7 +164,7 @@ static cudaError_t launch_gemm_ex(int tb, const uint8_t *A, int lda, const uint8
                                   cudaStream_t s) {
   const DeviceInfo &d = device_info();
   if (EX < 1 || EX > kEX_MASKS || (tb != NVFP4A_BF16 && tb != NVFP4A_INT8)) return cudaErrorInvalidConfiguration;
-  if (tb == NVFP4A_INT8 && d.sass >= 61) return kDp4aEx[EX - 1](dp4a_narrow(n), A, lda, SA, ldsa, B, ldb, SB, ldsb, m, n, k, e, x, s);
+  if (tb == NVFP4A_INT8 && d.ptx >= 61) return kDp4aEx[EX - 1](dp4a_narrow(n), A, lda, SA, ldsa, B, ldb, SB, ldsb, m, n, k, e, x, s);
   if (tb == NVFP4A_INT8) return gemm_ex_table<0, NVFP4A_INT8>()[EX - 1](A, lda, SA, ldsa, B, ldb, SB, ldsb, m, n, k, e, x, s);
   const int id = gemm_config(m, n, tb);
 #define NVFP4A_CASE(cid) \
@@ -512,7 +512,7 @@ static nvfp4a_status gemm_run(const char *fn, int m, int n, int k, float alpha, 
     if (!gemv_ex_dtype(B->dtype)) return fail(NVFP4A_NOT_SUPPORTED, "%s: the extended epilogue takes B BF16 or INT8", fn);
   }
   const bool gemv = k == 0 || n <= kGemvMaxN[B->dtype];
-  const int kind = gemv ? NVFP4A_ITEM_GEMV : B->dtype == NVFP4A_INT8 && device_info().sass >= 61
+  const int kind = gemv ? NVFP4A_ITEM_GEMV : B->dtype == NVFP4A_INT8 && device_info().ptx >= 61
                                                ? NVFP4A_ITEM_GEMM_DP4A : NVFP4A_ITEM_GEMM;
   if (split && (kind != NVFP4A_ITEM_GEMV || n > 8 || k == 0))
     return fail(NVFP4A_NOT_SUPPORTED, "%s: the cut along k is for the GEMV on CUDA cores with 1 .. 8 columns", fn);
